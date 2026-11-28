@@ -1,3 +1,6 @@
+window.history.scrollRestoration = 'manual';
+window.addEventListener('load', () => window.scrollTo({ top: 0, left: 0, behavior: 'instant' }), { once: true });
+
 document.addEventListener('DOMContentLoaded', () => {
   // ===== Theme Management =====
   const themeToggle = document.getElementById('theme-toggle');
@@ -42,14 +45,13 @@ document.addEventListener('DOMContentLoaded', () => {
   mobileOverlay?.addEventListener('click', closeMenu);
   mobileLinks.forEach(link => link.addEventListener('click', closeMenu));
 
-  // ===== Throttled scroll handler (single rAF loop for ALL scroll work) =====
+  // ===== Throttled scroll handler =====
   let scrollRAF = false;
   function onScroll() {
     if (!scrollRAF) {
       scrollRAF = true;
       requestAnimationFrame(() => {
         handleNavScroll();
-        updateActiveNav();
         scrollRAF = false;
       });
     }
@@ -61,26 +63,46 @@ document.addEventListener('DOMContentLoaded', () => {
     navbar?.classList.toggle('scrolled', window.scrollY > 50);
   }
 
-  // ===== Active Nav Link =====
+  // ===== SPA View Navigation =====
   const sections = document.querySelectorAll('section[id]');
   const navLinks = document.querySelectorAll('.nav-link');
-  function updateActiveNav() {
-    const scrollY = window.scrollY + 100;
+  const sectionById = new Map(Array.from(sections, section => [section.id, section]));
+  const pageCompanions = document.querySelectorAll('[data-page-view]');
+
+  function showPage(pageId, addHistoryEntry = false) {
+    const activePage = sectionById.has(pageId) ? pageId : 'home';
+    const hash = `#${activePage}`;
+
+    if (addHistoryEntry && window.location.hash !== hash) {
+      window.history.pushState(null, '', hash);
+    }
+
     sections.forEach(section => {
-      const top = section.offsetTop;
-      const height = section.offsetHeight;
-      const id = section.getAttribute('id');
-      if (scrollY >= top && scrollY < top + height) {
-        navLinks.forEach(link => {
-          link.classList.toggle('active', link.getAttribute('href') === `#${id}`);
-        });
-      }
+      const isActive = section.id === activePage;
+      section.hidden = !isActive;
+      section.classList.toggle('is-active-view', isActive);
     });
+    pageCompanions.forEach(element => {
+      const isActive = element.dataset.pageView === activePage;
+      element.hidden = !isActive;
+      element.classList.toggle('is-active-view', isActive);
+    });
+    navLinks.forEach(link => {
+      const isActive = link.getAttribute('href') === hash;
+      link.classList.toggle('active', isActive);
+      if (isActive) link.setAttribute('aria-current', 'page');
+      else link.removeAttribute('aria-current');
+    });
+
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
   }
+
+  showPage(window.location.hash.slice(1) || 'home');
+  window.addEventListener('hashchange', () => showPage(window.location.hash.slice(1) || 'home'));
+  window.addEventListener('popstate', () => showPage(window.location.hash.slice(1) || 'home'));
 
   window.addEventListener('scroll', onScroll, { passive: true });
   handleNavScroll();
-  updateActiveNav();
 
   // ===== Scroll Reveal (Intersection Observer) =====
   const revealElements = document.querySelectorAll('.reveal, .reveal-left, .reveal-right, .reveal-scale');
@@ -193,7 +215,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (response.ok) {
         // Success state
         btn.innerHTML = `<svg class="inline w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>Message Sent!`;
-        btn.classList.remove('from-purple-600', 'to-cyan-500');
+        btn.classList.remove('from-sky-600', 'to-blue-600');
         btn.classList.add('from-green-500', 'to-emerald-500');
         form.reset();
 
@@ -202,7 +224,7 @@ document.addEventListener('DOMContentLoaded', () => {
           btn.innerHTML = originalHTML;
           btn.disabled = false;
           btn.classList.remove('from-green-500', 'to-emerald-500');
-          btn.classList.add('from-purple-600', 'to-cyan-500');
+          btn.classList.add('from-sky-600', 'to-blue-600');
           lucide.createIcons();
         }, 4000);
 
@@ -214,14 +236,14 @@ document.addEventListener('DOMContentLoaded', () => {
       console.error('Form submission error:', error);
       // Error state
       btn.innerHTML = `<svg class="inline w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>Failed – Try Again`;
-      btn.classList.remove('from-purple-600', 'to-cyan-500');
+      btn.classList.remove('from-sky-600', 'to-blue-600');
       btn.classList.add('from-red-500', 'to-rose-500');
 
       setTimeout(() => {
         btn.innerHTML = originalHTML;
         btn.disabled = false;
         btn.classList.remove('from-red-500', 'to-rose-500');
-        btn.classList.add('from-purple-600', 'to-cyan-500');
+        btn.classList.add('from-sky-600', 'to-blue-600');
         lucide.createIcons();
       }, 4000);
     }
@@ -230,9 +252,19 @@ document.addEventListener('DOMContentLoaded', () => {
   // ===== Smooth Scroll for Anchor Links =====
   document.querySelectorAll('a[href^="#"]').forEach(anchor => {
     anchor.addEventListener('click', (e) => {
-      e.preventDefault();
+      const pageId = anchor.hash.slice(1);
+      if (sectionById.has(pageId)) {
+        e.preventDefault();
+        closeMenu();
+        showPage(pageId, true);
+        return;
+      }
+
       const target = document.querySelector(anchor.getAttribute('href'));
-      target?.scrollIntoView({ behavior: 'smooth' });
+      if (target) {
+        e.preventDefault();
+        target.scrollIntoView({ behavior: 'smooth' });
+      }
     });
   });
 
@@ -241,6 +273,7 @@ document.addEventListener('DOMContentLoaded', () => {
     email:     "chrispermwash@gmail.com",
     github:    "github.com/kris4509",
     education: "Bachelor of Science in Computer Science at Egerton University, Kenya (2023 – 2027)",
+    bootcamp:  "currently enrolled in eMobilis's full-stack web development bootcamp; a certificate is expected after completion",
     skills:    "Python, Flask, Java, HTML5, CSS3, Tailwind CSS, Bootstrap 5, JavaScript, MySQL, SQLAlchemy, SQL, Git and GitHub, Vercel, GitHub Pages, Linux and Terminal, REST APIs, and M-Pesa Daraja API",
     available: "open to freelance work, internships, remote gigs, AI training, data annotation, and entry-level tech roles",
     strengths: "quick learner, detail-oriented, self-motivated, good communicator, and a strong team collaborator",
@@ -251,7 +284,7 @@ document.addEventListener('DOMContentLoaded', () => {
       "Lecture Management and Scheduling System — a university scheduling system concept with venue management and timetable clash detection using Python and database design.",
       "Student Funds Management System — a concept for tracking student pocket money and financial records tailored to Kenyan schools.",
     ],
-    certifications: "Certified JavaScript Developer, Certified Python Developer, Certified React Developer, Certified Cybersecurity Professional, and Certified Java Developer — all from W3Schools at Professional level in 2024.",
+    certifications: "Seven earned course badges: five W3Schools Professional certifications (JavaScript, Python, React, Cybersecurity, and Java) and Claude Academy's Claude 101 and AI Fluency: Framework and Foundations badges, issued in November 2026.",
     tools: "Git and GitHub for version control, Vercel for hosting and CI/CD, GitHub Pages for static hosting, Linux terminal for command line work, REST API design and integration, and M-Pesa Daraja API for mobile payments.",
   };
 
@@ -265,6 +298,9 @@ document.addEventListener('DOMContentLoaded', () => {
     if (has(["who is","about chris","tell me","introduce","background","yourself","describe","summary","overview","professional"]))
       return `Chris is a Computer Science student and web developer based in Nairobi, Kenya. He is studying for a ${info.education} and is ${info.available}.`;
 
+    if (has(["emobilis","bootcamp","full stack","full-stack"]))
+      return `Chris is ${info.bootcamp}. The bootcamp certificate has not been earned yet.`;
+
     if (has(["skill","tech","stack","tools","proficient","expertise","technologies","know","python","javascript","flask","html","css","sql","git"]))
       return `Chris is proficient in ${info.skills}. He enjoys building full-stack web projects and is always picking up new tools quickly.`;
 
@@ -274,8 +310,8 @@ document.addEventListener('DOMContentLoaded', () => {
     if (has(["uniflow","exam card","class rep","printing","stamp","dean","university app","student portal"]))
       return `UniFlow is one of Chris's most impressive projects. ${info.projects[1]} It solves a real university problem by going fully digital — no more physical trips to the class rep!`;
 
-    if (has(["certif","w3school","javascript cert","python cert","react cert","java cert","cybersecurity cert","certified"]))
-      return `Chris holds 5 W3Schools Professional certifications: ${info.certifications} You can view and verify each certificate in the Certifications section of his portfolio.`;
+    if (has(["certif","w3school","javascript cert","python cert","react cert","java cert","cybersecurity cert","certified","claude 101","claude academy","claude ai course","ai fluency"]))
+      return `Chris has seven earned course badges: ${info.certifications} He is also ${info.bootcamp}. You can view his earned badges and current training in the Certifications section.`;
 
     if (has(["tool","platform","vercel","github page","linux","terminal","rest api","mpesa","daraja","hosting","deploy","ci/cd","kernel","shell"]))
       return `Beyond coding languages, Chris is experienced with developer tools including ${info.tools}`;
@@ -287,7 +323,7 @@ document.addEventListener('DOMContentLoaded', () => {
       return `Chris is proficient in both Bootstrap 5 and Tailwind CSS for building responsive, modern user interfaces. He has used Bootstrap in full-stack Flask apps and Tailwind in his portfolio and personal projects.`;
 
     if (has(["education","university","degree","study","egerton","school","college","student","course","major","bsc","curriculum"]))
-      return `Chris is studying for a ${info.education}. His coursework covers Programming, Software Engineering, Database Systems, Data Structures, Algorithms, and Web Development.`;
+      return `Chris is studying for a ${info.education}. He is also ${info.bootcamp}.`;
 
     if (has(["contact","reach","email","get in touch","message","connect","talk","communicate","find","chrispermwash"]))
       return `You can reach Chris directly at ${info.email} or use the Contact section on this page to send him a message.`;
@@ -367,7 +403,7 @@ document.addEventListener('DOMContentLoaded', () => {
     msgDiv.className = `flex ${isUser ? 'justify-end' : 'justify-start'}`;
     const innerDiv = document.createElement('div');
     innerDiv.className = isUser
-      ? 'bg-gradient-to-r from-cyan-500 to-blue-600 text-white text-sm p-3 rounded-2xl rounded-tr-sm shadow-sm max-w-[85%]'
+      ? 'bg-gradient-to-r from-sky-600 to-blue-600 text-white text-sm p-3 rounded-2xl rounded-tr-sm shadow-sm max-w-[85%]'
       : 'bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-sm p-3 rounded-2xl rounded-tl-sm shadow-sm border border-slate-100 dark:border-slate-700 max-w-[85%]';
     const cleaned = isUser ? text : cleanMarkdown(text);
     innerDiv.innerHTML = cleaned.replace(/\n/g, '<br>');
@@ -474,7 +510,7 @@ if (track && dots.length) {
     dots.forEach((dot, i) => {
       if (i === activeIndex) {
         dot.style.width          = '24px';
-        dot.style.backgroundColor = 'rgb(139,92,246)';
+        dot.style.backgroundColor = 'rgb(56,189,248)';
       } else {
         dot.style.width          = '6px';
         dot.style.backgroundColor = '';
@@ -486,7 +522,7 @@ if (track && dots.length) {
       if (i === activeIndex) {
         card.style.transform = 'translateY(-8px) scale(1.03)';
         card.style.borderColor = '';
-        card.style.boxShadow = '0 20px 60px rgba(139,92,246,0.25)';
+        card.style.boxShadow = '0 20px 60px rgba(56,189,248,0.2)';
       } else {
         card.style.transform = '';
         card.style.boxShadow = '';
@@ -552,8 +588,8 @@ function switchSkillTab(tab) {
 
   const statusColors = {
     'Live':        'text-green-400 bg-green-400/10 border-green-400/20',
-    'In Progress': 'text-yellow-400 bg-yellow-400/10 border-yellow-400/20',
-    'Completed':   'text-cyan-400 bg-cyan-400/10 border-cyan-400/20',
+    'In Progress': 'text-amber-400 bg-amber-400/10 border-amber-400/20',
+    'Completed':   'text-sky-400 bg-sky-400/10 border-sky-400/20',
     'On Hold':     'text-red-400 bg-red-400/10 border-red-400/20',
   };
 
@@ -565,7 +601,7 @@ function switchSkillTab(tab) {
   ];
 
   // Version check — clears stale project data so images are restored
-  const DATA_VERSION = 'v3';
+  const DATA_VERSION = 'v4';
   if (localStorage.getItem('adm_data_version') !== DATA_VERSION) {
     localStorage.removeItem('adm_projects');
     localStorage.setItem('adm_data_version', DATA_VERSION);
@@ -584,7 +620,7 @@ function switchSkillTab(tab) {
     const delay = ['', 'delay-100', 'delay-200', 'delay-300'][i % 4];
     const statusClass = statusColors[p.status] || statusColors['Completed'];
     const techBadges = p.tech.slice(0, 5).map(t =>
-      `<span class="text-xs px-3 py-1 rounded-full bg-purple-500/10 text-purple-600 dark:text-purple-400 font-medium">${t}</span>`
+      `<span class="text-xs px-3 py-1 rounded-full bg-sky-500/10 text-sky-600 dark:text-sky-400 font-medium">${t}</span>`
     ).join('');
 
     const imgBlock = p.image
@@ -594,7 +630,7 @@ function switchSkillTab(tab) {
          </div>`;
 
     const liveBtn = p.link
-      ? `<a href="${p.link}" target="_blank" class="flex-1 py-2.5 px-4 bg-gradient-to-r from-purple-600 to-cyan-500 text-white font-bold rounded-xl text-center text-sm hover:opacity-90 transition-all">Live Demo</a>`
+      ? `<a href="${p.link}" target="_blank" class="flex-1 py-2.5 px-4 bg-gradient-to-r from-sky-600 to-blue-600 text-white font-bold rounded-xl text-center text-sm hover:opacity-90 transition-all">Live Demo</a>`
       : `<span class="flex-1 py-2.5 px-4 bg-white/5 text-slate-500 font-bold rounded-xl text-center text-sm cursor-not-allowed">No Live Demo</span>`;
 
     const repoBtn = p.github
@@ -613,7 +649,7 @@ function switchSkillTab(tab) {
         <div class="p-6 flex-1 flex flex-col justify-between">
           <div>
             <div class="flex items-center justify-between mb-2">
-              <span class="text-xs font-semibold text-purple-500 tracking-wider uppercase">Project</span>
+              <span class="text-xs font-semibold text-sky-500 tracking-wider uppercase">Project</span>
               <span class="text-xs font-semibold px-2 py-1 rounded-full border ${statusClass}">${p.status}</span>
             </div>
             <h4 class="text-xl font-display font-bold mt-1">${p.title}</h4>
@@ -683,7 +719,7 @@ function switchSkillTab(tab) {
       'Git & GitHub':'#94a3b8','Vercel':'#e2e8f0','GitHub Pages':'#a855f7',
       'Linux & Terminal':'#3b82f6','REST APIs':'#22c55e','M-Pesa Daraja API':'#10b981',
     };
-    const defaultColor = '#7c3aed';
+    const defaultColor = '#0ea5e9';
 
     function buildRingCard(s) {
       const color = ringColors[s.name] || defaultColor;
